@@ -9,15 +9,19 @@ from pathlib import Path
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 from pydantic import BaseModel
 
 import downloader
 from jobs import DB, JobQueue, check as check_url
+from library import Library
 
-PAGE = Path(__file__).resolve().parent / "static" / "index.html"
+STATIC = Path(__file__).resolve().parent / "static"
+PAGE = STATIC / "index.html"
+# jawne trasy zamiast StaticFiles, żeby pliki strony też wymagały logowania
+ASSETS = {"app.css": "app.css", "app.js": "app.js", "font.ttf": "fonts/BricolageGrotesque.ttf"}
 PASSWORD_FILE = DB.parent / "password"  # poza gitem; brak pliku = bez logowania
 
 
@@ -46,8 +50,10 @@ class NewJob(BaseModel):
 def create_app(download=downloader.download, db: Path = DB, stream_seconds: float = 10,
                password_file: Path = PASSWORD_FILE,
                list_playlist=downloader.list_playlist,
-               list_mine=downloader.list_my_playlists) -> FastAPI:
+               list_mine=downloader.list_my_playlists,
+               library_root: Path = downloader.LIBRARY) -> FastAPI:
     queue = JobQueue(download, db)
+    library = Library(library_root)
 
     @asynccontextmanager
     async def lifespan(app):
@@ -79,6 +85,21 @@ def create_app(download=downloader.download, db: Path = DB, stream_seconds: floa
     @app.get("/")
     def index():
         return FileResponse(PAGE)
+
+    for name, file in ASSETS.items():
+        app.get(f"/{name}")(lambda file=file: FileResponse(STATIC / file))
+
+    @app.get("/library")
+    def albums():
+        return library.albums()
+
+    @app.get("/cover/{album_id}")
+    def cover(album_id: str):
+        picture = library.cover(album_id)
+        if picture is None:
+            raise HTTPException(404, "brak okładki")
+        return Response(picture[0], media_type=picture[1],
+                        headers={"X-Content-Type-Options": "nosniff", "Cache-Control": "private, max-age=3600"})
 
     @app.get("/playlist")
     def playlist(url: str):
