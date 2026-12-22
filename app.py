@@ -1,12 +1,13 @@
-"""Strona, API zadań i strumień postępu (SSE). Uruchamiać tylko na 127.0.0.1."""
+"""Strona, API zadań i strumień postępu (SSE). Poza tym komputerem tylko z hasłem."""
 import asyncio
+import os
 import secrets
 import time
 from contextlib import asynccontextmanager
 from dataclasses import asdict
 from pathlib import Path
 
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import FileResponse
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
@@ -23,8 +24,12 @@ PASSWORD_FILE = DB.parent / "password"  # poza gitem; brak pliku = bez logowania
 def password_check(password_file: Path):
     password = password_file.read_text().strip() if password_file.exists() else ""
 
-    def check(credentials: HTTPBasicCredentials | None = Depends(HTTPBasic(auto_error=False))):
+    def check(request: Request,
+              credentials: HTTPBasicCredentials | None = Depends(HTTPBasic(auto_error=False))):
         if not password:
+            # bez hasła tylko ten komputer, także gdy serwer nasłuchuje w sieci
+            if request.client.host not in ("127.0.0.1", "::1"):
+                raise HTTPException(403, "ustaw hasło, żeby łączyć się z sieci")
             return
         if not credentials or not secrets.compare_digest(credentials.password.encode(), password.encode()):
             raise HTTPException(401, "wymagane hasło", headers={"WWW-Authenticate": "Basic"})
@@ -51,7 +56,10 @@ def create_app(download=downloader.download, db: Path = DB, stream_seconds: floa
                   dependencies=[Depends(password_check(password_file))],
                   docs_url=None, redoc_url=None, openapi_url=None)
     # chroni przed DNS rebinding: obca strona nie dostanie się do API przez swoją domenę
-    app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
+    hosts = ["127.0.0.1", "localhost"]
+    if lan_host := os.environ.get("YT_AUDIO_LAN_HOST"):  # adres tego komputera w sieci domowej
+        hosts.append(lan_host)
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=hosts)
 
     @app.post("/jobs", status_code=202)
     def add_job(new: NewJob):

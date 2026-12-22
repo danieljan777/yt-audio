@@ -11,12 +11,12 @@ URL = "https://www.youtube.com/watch?v=jNQXAC9IVRw"
 
 @pytest.fixture
 def client(tmp_path):
-    def _client(download=lambda urls, progress: 0, base="http://127.0.0.1", password=None):
+    def _client(download=lambda urls, progress: 0, base="http://127.0.0.1", password=None, source="127.0.0.1"):
         secret = tmp_path / "password"
         if password:
             secret.write_text(password + "\n")
         app = create_app(download, tmp_path / "jobs.db", stream_seconds=0, password_file=secret)
-        return TestClient(app, base_url=base)
+        return TestClient(app, base_url=base, client=(source, 50000))
     return _client
 
 
@@ -100,3 +100,24 @@ def test_right_password_works(client):
 def test_no_unprotected_docs(client, path):
     with client(password="tajne") as c:
         assert c.get(path).status_code == 404
+
+
+LAN = "http://192.168.20.210"
+
+
+def test_without_password_network_clients_are_refused(client):
+    with client(source="192.168.20.50") as c:  # nawet z podrobionym Host: 127.0.0.1
+        assert c.get("/").status_code == 403
+
+
+def test_lan_address_needs_setting(client, monkeypatch):
+    monkeypatch.delenv("YT_AUDIO_LAN_HOST", raising=False)
+    with client(base=LAN, password="tajne", source="192.168.20.50") as c:
+        assert c.get("/", auth=("dj", "tajne")).status_code == 400
+
+
+def test_lan_address_with_password(client, monkeypatch):
+    monkeypatch.setenv("YT_AUDIO_LAN_HOST", "192.168.20.210")
+    with client(base=LAN, password="tajne", source="192.168.20.50") as c:
+        assert c.get("/").status_code == 401
+        assert c.get("/", auth=("dj", "tajne")).status_code == 200
