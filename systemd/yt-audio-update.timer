@@ -1,0 +1,11 @@
+[Unit]
+Description=Cotygodniowa aktualizacja yt-dlp
+
+[Timer]
+OnCalendar=weekly
+# nadrabia termin, gdy komputer był wyłączony
+Persistent=true
+RandomizedDelaySec=10min
+
+[Install]
+WantedBy=timers.target
