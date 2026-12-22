@@ -154,3 +154,25 @@ def test_job_keeps_album(client):
     with client() as c:
         job_id = c.post("/jobs", json={"urls": [URL], "album": "Lato"}).json()["job_id"]
         assert c.get(f"/jobs/{job_id}").json()["album"] == "Lato"
+
+
+def mine_app(tmp_path, fetch):
+    app = create_app(lambda urls, progress: 0, tmp_path / "jobs.db", stream_seconds=0,
+                     password_file=tmp_path / "none", list_mine=fetch)
+    return TestClient(app, base_url="http://127.0.0.1", client=("127.0.0.1", 50000))
+
+
+def test_my_playlists_are_listed(tmp_path):
+    data = [{"title": "Lato", "url": "https://www.youtube.com/playlist?list=PL1"}]
+    with mine_app(tmp_path, lambda: data) as c:
+        assert c.get("/playlists").json() == data
+
+
+@pytest.mark.parametrize("error, code", [(ValueError("włącz cookies"), 422), (RuntimeError("sieć"), 502)])
+def test_my_playlists_errors(tmp_path, error, code):
+    def boom():
+        raise error
+
+    with mine_app(tmp_path, boom) as c:
+        res = c.get("/playlists")
+        assert (res.status_code, res.json()["detail"]) == (code, str(error))

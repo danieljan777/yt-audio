@@ -98,13 +98,29 @@ def playlist_summary(info: dict) -> dict:
                         if e.get("title") not in ("[Private video]", "[Deleted video]")]}
 
 
-def list_playlist(url: str) -> dict:
+def flat_info(url: str) -> dict:
     """Same tytuły i linki, bez pobierania."""
     options = build_options(LIBRARY, ARCHIVE)
     keep = ("cookiesfrombrowser", "js_runtimes", "color")
     with YoutubeDL({k: options[k] for k in keep if k in options}
                    | {"extract_flat": "in_playlist", "playlistend": 1000, "quiet": True}) as ydl:
-        return playlist_summary(ydl.extract_info(url, download=False))
+        return ydl.extract_info(url, download=False)
+
+
+def list_playlist(url: str) -> dict:
+    return playlist_summary(flat_info(url))
+
+
+def own_playlists(info: dict) -> list[dict]:
+    # "RD..." to automatyczne miksy YouTube o zmiennej zawartości
+    return [{"title": e.get("title") or e["url"], "url": e["url"]}
+            for e in info.get("entries") or [] if not str(e.get("id")).startswith("RD")]
+
+
+def list_my_playlists() -> list[dict]:
+    if not os.environ.get("YT_AUDIO_BROWSER"):
+        raise ValueError("lista playlist wymaga cookies: ustaw YT_AUDIO_BROWSER")
+    return own_playlists(flat_info("https://www.youtube.com/feed/playlists"))
 
 
 if __name__ == "__main__":

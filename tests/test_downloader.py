@@ -5,7 +5,8 @@ import pytest
 from yt_dlp import YoutubeDL
 from yt_dlp.postprocessor import FFmpegMetadataPP
 
-from downloader import build_options, make_ydl, playlist_summary
+from downloader import (build_options, list_my_playlists, make_ydl, own_playlists,
+                        playlist_summary)
 
 
 def fmt(format_id, ext, acodec, abr):
@@ -165,3 +166,17 @@ def test_playlist_entries_skip_unavailable():
 def test_single_video_is_not_a_playlist():
     with pytest.raises(ValueError):
         playlist_summary({"title": "film"})
+
+
+def test_my_playlists_skip_automatic_mixes():
+    def entry(list_id, title):
+        return {"id": list_id, "title": title, "url": f"https://www.youtube.com/playlist?list={list_id}"}
+
+    info = {"_type": "playlist", "entries": [entry("PL1", "Lato"), entry("RDx", "Mix - A"), entry("LL", "Liked videos")]}
+    assert [p["title"] for p in own_playlists(info)] == ["Lato", "Liked videos"]
+
+
+def test_my_playlists_need_browser_cookies(monkeypatch):
+    monkeypatch.delenv("YT_AUDIO_BROWSER", raising=False)
+    with pytest.raises(ValueError):
+        list_my_playlists()

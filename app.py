@@ -45,7 +45,8 @@ class NewJob(BaseModel):
 
 def create_app(download=downloader.download, db: Path = DB, stream_seconds: float = 10,
                password_file: Path = PASSWORD_FILE,
-               list_playlist=downloader.list_playlist) -> FastAPI:
+               list_playlist=downloader.list_playlist,
+               list_mine=downloader.list_my_playlists) -> FastAPI:
     queue = JobQueue(download, db)
 
     @asynccontextmanager
@@ -87,6 +88,15 @@ def create_app(download=downloader.download, db: Path = DB, stream_seconds: floa
         except ValueError as exc:
             raise HTTPException(422, str(exc))
         except Exception as exc:  # np. błąd YouTube: pokaż go na stronie
+            raise HTTPException(502, str(exc))
+
+    @app.get("/playlists")
+    def playlists():
+        try:
+            return list_mine()
+        except ValueError as exc:
+            raise HTTPException(422, str(exc))
+        except Exception as exc:
             raise HTTPException(502, str(exc))
 
     @app.get("/events", response_class=EventSourceResponse)

@@ -26,6 +26,10 @@
   <button>Pobierz</button> <span id="message" role="alert"></span>
 </form>
 <h2>Z playlisty</h2>
+<p>
+  <button id="my-playlists" type="button">Moje playlisty</button>
+  <select id="mine" hidden aria-label="Twoje playlisty"></select>
+</p>
 <form id="playlist-form">
   <input type="url" id="playlist-url" placeholder="Link do playlisty" required>
   <button>Pokaż utwory</button> <span id="playlist-message" role="alert"></span>
@@ -108,6 +112,26 @@ $("playlist-form").addEventListener("submit", async event => {
   } catch {
     $("playlist-message").textContent = "brak połączenia z serwerem";
   }
+});
+
+$("my-playlists").addEventListener("click", async () => {
+  $("playlist-message").textContent = "wczytuję…";
+  try {
+    const res = await fetch("/playlists");
+    const data = await res.json();
+    if (!res.ok) { $("playlist-message").textContent = data.detail; return; }
+    $("mine").replaceChildren(new Option("wybierz playlistę…", ""), ...data.map(p => new Option(p.title, p.url)));
+    $("mine").hidden = false;
+    $("playlist-message").textContent = "";
+  } catch {
+    $("playlist-message").textContent = "brak połączenia z serwerem";
+  }
+});
+
+$("mine").addEventListener("change", () => {
+  if (!$("mine").value) return;
+  $("playlist-url").value = $("mine").value;
+  $("playlist-form").requestSubmit();
 });
 
 $("all").addEventListener("change", () => boxes().forEach(box => box.checked = $("all").checked));
