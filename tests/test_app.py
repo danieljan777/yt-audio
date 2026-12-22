@@ -11,8 +11,11 @@ URL = "https://www.youtube.com/watch?v=jNQXAC9IVRw"
 
 @pytest.fixture
 def client(tmp_path):
-    def _client(download=lambda urls, progress: 0, base="http://127.0.0.1"):
-        app = create_app(download, tmp_path / "jobs.db", stream_seconds=0)
+    def _client(download=lambda urls, progress: 0, base="http://127.0.0.1", password=None):
+        secret = tmp_path / "password"
+        if password:
+            secret.write_text(password + "\n")
+        app = create_app(download, tmp_path / "jobs.db", stream_seconds=0, password_file=secret)
         return TestClient(app, base_url=base)
     return _client
 
@@ -72,3 +75,28 @@ def test_events_stream_sends_job_list(client):
         assert res.headers["content-type"].startswith("text/event-stream")
         data = next(l for l in res.text.splitlines() if l.startswith("data: "))
         assert [j["id"] for j in json.loads(data[6:])] == [job_id]
+
+
+@pytest.mark.parametrize("path", ["/", "/events", "/jobs/x"])
+def test_password_protects_every_page(client, path):
+    with client(password="tajne") as c:
+        res = c.get(path)
+        assert res.status_code == 401
+        assert res.headers["www-authenticate"].startswith("Basic")
+
+
+def test_wrong_password_cannot_add_job(client):
+    with client(password="tajne") as c:
+        assert c.post("/jobs", json={"url": URL}, auth=("dj", "zle")).status_code == 401
+
+
+def test_right_password_works(client):
+    with client(password="tajne") as c:
+        assert c.post("/jobs", json={"url": URL}, auth=("dj", "tajne")).status_code == 202
+        assert c.get("/", auth=("ktokolwiek", "tajne")).status_code == 200
+
+
+@pytest.mark.parametrize("path", ["/docs", "/openapi.json"])
+def test_no_unprotected_docs(client, path):
+    with client(password="tajne") as c:
+        assert c.get(path).status_code == 404

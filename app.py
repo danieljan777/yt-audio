@@ -1,13 +1,15 @@
 """Strona, API zadań i strumień postępu (SSE). Uruchamiać tylko na 127.0.0.1."""
 import asyncio
+import secrets
 import time
 from contextlib import asynccontextmanager
 from dataclasses import asdict
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import FileResponse
+from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 from pydantic import BaseModel
 
@@ -15,6 +17,19 @@ import downloader
 from jobs import DB, JobQueue
 
 PAGE = Path(__file__).resolve().parent / "static" / "index.html"
+PASSWORD_FILE = DB.parent / "password"  # poza gitem; brak pliku = bez logowania
+
+
+def password_check(password_file: Path):
+    password = password_file.read_text().strip() if password_file.exists() else ""
+
+    def check(credentials: HTTPBasicCredentials | None = Depends(HTTPBasic(auto_error=False))):
+        if not password:
+            return
+        if not credentials or not secrets.compare_digest(credentials.password.encode(), password.encode()):
+            raise HTTPException(401, "wymagane hasło", headers={"WWW-Authenticate": "Basic"})
+
+    return check
 
 
 class NewJob(BaseModel):
@@ -22,7 +37,8 @@ class NewJob(BaseModel):
     urls: list[str] = []
 
 
-def create_app(download=downloader.download, db: Path = DB, stream_seconds: float = 10) -> FastAPI:
+def create_app(download=downloader.download, db: Path = DB, stream_seconds: float = 10,
+               password_file: Path = PASSWORD_FILE) -> FastAPI:
     queue = JobQueue(download, db)
 
     @asynccontextmanager
@@ -31,7 +47,9 @@ def create_app(download=downloader.download, db: Path = DB, stream_seconds: floa
         yield
         queue.close()
 
-    app = FastAPI(title="yt-audio", lifespan=lifespan)
+    app = FastAPI(title="yt-audio", lifespan=lifespan,
+                  dependencies=[Depends(password_check(password_file))],
+                  docs_url=None, redoc_url=None, openapi_url=None)
     # chroni przed DNS rebinding: obca strona nie dostanie się do API przez swoją domenę
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
 
