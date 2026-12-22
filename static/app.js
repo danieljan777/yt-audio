@@ -194,7 +194,12 @@ $("playlist-form").addEventListener("submit", async event => {
       const box = element("input");
       box.type = "checkbox";
       box.value = entry.url;
-      label.append(box, element("span", entry.title));
+      const art = element("img", "", "thumb");
+      art.alt = "";
+      art.loading = "lazy";
+      art.referrerPolicy = "no-referrer";  // YouTube nie dowie się, skąd pochodzi zapytanie
+      if (entry.thumb) art.src = entry.thumb;
+      label.append(box, art, element("span", entry.title));
       return label;
     }));
     $("all").checked = false;

@@ -9,7 +9,8 @@ Najpierw Linux; po akceptacji port na Windows jako wersja 1.1.0 (2026-12-22).
 - Widok „Kolekcja”: siatka okładek albumów z folderu muzyki; po kliknięciu lista utworów albumu.
 - Szukanie w kolekcji po tytule, wykonawcy i albumie.
 - Pole na link i postęp pobierania widoczne w każdym widoku.
-- Widoki „Pobieranie” (kolejka, błędy) i „Playlisty” (jak dotąd).
+- Widoki „Pobieranie” (kolejka, błędy) i „Playlisty” (z miniaturą przy utworze;
+  przeglądarka pobiera ją z i.ytimg.com, bez nagłówka Referer).
 - Telefon: panel boczny zmienia się w pasek na dole.
 
 ## Poza zakresem
