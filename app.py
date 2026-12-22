@@ -23,7 +23,7 @@ from stream import Streamer
 STATIC = Path(__file__).resolve().parent / "static"
 PAGE = STATIC / "index.html"
 # jawne trasy zamiast StaticFiles, żeby pliki strony też wymagały logowania
-ASSETS = {"app.css": "app.css", "app.js": "app.js", "player.js": "player.js", "font.ttf": "fonts/BricolageGrotesque.ttf"}
+ASSETS = {"app.css": "app.css", "app.js": "app.js", "player.js": "player.js", "radio.js": "radio.js", "font.ttf": "fonts/BricolageGrotesque.ttf"}
 PASSWORD_FILE = DB.parent / "password"  # poza gitem; brak pliku = bez logowania
 
 
@@ -54,7 +54,8 @@ def create_app(download=downloader.download, db: Path = DB, stream_seconds: floa
                list_playlist=downloader.list_playlist,
                list_mine=downloader.list_my_playlists,
                library_root: Path = downloader.LIBRARY,
-               streamer: Streamer | None = None) -> FastAPI:
+               streamer: Streamer | None = None,
+               radio=downloader.radio) -> FastAPI:
     queue = JobQueue(download, db)
     library = Library(library_root)
     streamer = streamer or Streamer()
@@ -125,6 +126,25 @@ def create_app(download=downloader.download, db: Path = DB, stream_seconds: floa
         return Response(data, status_code=206, media_type=mime, headers={
             "Content-Range": f"bytes {start}-{start + len(data) - 1}/{total}",
             "Accept-Ranges": "bytes", "Cache-Control": "no-store"})
+
+    @app.get("/radio")
+    def similar(source: str | None = None, seed: str | None = None):
+        own = [t["video"] for a in library.albums() for t in a["tracks"] if t["video"]]
+        try:
+            return radio(source, seed, own)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc))
+        except Exception as exc:  # np. błąd YouTube
+            raise HTTPException(502, str(exc))
+
+    @app.post("/prepare/{video_id}", status_code=204)
+    def prepare(video_id: str):
+        if not re.fullmatch(r"[\w-]{11}", video_id):
+            raise HTTPException(404, "to nie jest film z YouTube")
+        try:
+            streamer.prepare(video_id)
+        except Exception as exc:
+            raise HTTPException(502, str(exc))
 
     @app.get("/playlist")
     def playlist(url: str):

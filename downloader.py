@@ -1,5 +1,6 @@
 """Pobieranie najlepszej ścieżki audio z YouTube bez ponownego kodowania."""
 import os
+import random
 import re
 import sys
 from pathlib import Path
@@ -19,6 +20,7 @@ FORMAT = (
 # jeden wspólny folder; file_name ("Wykonawca - Tytuł (remix)") składa FillTags
 TEMPLATE = "%(file_name,title)s.%(ext)s"
 NAME_BYTES = 200  # systemy plików przyjmują 255 bajtów, reszta na rozszerzenia
+RADIO_SECONDS = 720  # radio pomija dłuższe nagrania (sety DJ, koncerty)
 
 # dopiski typu "(Official Video)" czy "[4K]"; "(Extended Mix)" i podobne zostają
 NOISE = re.compile(r"\s*[(\[][^()\[\]]*\b(official|video|audio|lyrics?|visuali[sz]er|hd|4k)\b[^()\[\]]*[)\]]",
@@ -130,12 +132,12 @@ def playlist_summary(info: dict) -> dict:
                         if e.get("title") not in ("[Private video]", "[Deleted video]")]}
 
 
-def flat_info(url: str) -> dict:
+def flat_info(url: str, limit: int = 1000) -> dict:
     """Same tytuły i linki, bez pobierania."""
     options = build_options(LIBRARY, ARCHIVE)
     keep = ("cookiesfrombrowser", "js_runtimes", "color")
     with YoutubeDL({k: options[k] for k in keep if k in options}
-                   | {"extract_flat": "in_playlist", "playlistend": 1000, "quiet": True}) as ydl:
+                   | {"extract_flat": "in_playlist", "playlistend": limit, "quiet": True}) as ydl:
         return ydl.extract_info(url, download=False)
 
 
@@ -153,6 +155,46 @@ def list_my_playlists() -> list[dict]:
     if not os.environ.get("YT_AUDIO_BROWSER"):
         raise ValueError("lista playlist wymaga cookies: ustaw YT_AUDIO_BROWSER")
     return own_playlists(flat_info("https://www.youtube.com/feed/playlists"))
+
+
+def radio_entries(info: dict) -> list[dict]:
+    """Utwory do radia: bez niedostępnych i bez bardzo długich nagrań."""
+    return [playlist_entry(e) for e in info.get("entries") or []
+            if thumbnail(e.get("id")) and e.get("title") not in ("[Private video]", "[Deleted video]")
+            and (e.get("duration") or 0) <= RADIO_SECONDS]
+
+
+def radio(source: str | None, seed: str | None, own: list[str], fetch=flat_info) -> dict:
+    """Lista podobnych utworów: od utworu seed albo z profilu (source: mix, liked, library)."""
+    logged_in = bool(os.environ.get("YT_AUDIO_BROWSER"))
+
+    def liked() -> str:
+        entries = radio_entries(fetch("https://www.youtube.com/playlist?list=LL", limit=200))
+        if not entries:
+            raise ValueError("nie masz jeszcze polubionych utworów")
+        return random.choice(entries)["id"]
+
+    def similar(video_id: str, mix: str) -> list[dict]:
+        return radio_entries(fetch(f"https://www.youtube.com/watch?v={video_id}&list={mix}", limit=50))
+
+    if source in ("mix", "liked") and not logged_in:
+        raise ValueError("to radio wymaga zalogowania: ustaw YT_AUDIO_BROWSER")
+    if source is None:
+        if not thumbnail(seed):
+            raise ValueError("to nie jest film z YouTube")
+        return {"title": "Radio od utworu", "entries": similar(seed, f"RD{seed}")}
+    if source == "mix":  # RDMM to miks całego konta, film tylko otwiera listę
+        start = random.choice(own) if own else liked()
+        return {"title": "Mój miks", "entries": similar(start, "RDMM")}
+    if source == "liked":
+        start = liked()
+        return {"title": "Radio z polubionych", "entries": similar(start, f"RD{start}")}
+    if source == "library":
+        if not own:
+            raise ValueError("płytoteka jest pusta: najpierw coś pobierz")
+        start = random.choice(own)
+        return {"title": "Radio z płytoteki", "entries": similar(start, f"RD{start}")}
+    raise ValueError("nie ma takiego radia")
 
 
 if __name__ == "__main__":
