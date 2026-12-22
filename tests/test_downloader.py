@@ -160,7 +160,7 @@ def test_playlist_entries_skip_unavailable():
         {"url": "https://www.youtube.com/watch?v=b", "title": "[Private video]"},
         {"url": "https://www.youtube.com/watch?v=c", "title": "[Deleted video]"}]}
     assert playlist_summary(info) == {
-        "title": "Lato", "entries": [{"url": "https://www.youtube.com/watch?v=a", "title": "A", "thumb": None}]}
+        "title": "Lato", "entries": [{"url": "https://www.youtube.com/watch?v=a", "title": "A", "thumb": None, "id": None}]}
 
 
 def test_single_video_is_not_a_playlist():
@@ -189,4 +189,6 @@ def test_my_playlists_need_browser_cookies(monkeypatch):
 ])
 def test_playlist_entries_have_thumbnail(video_id, thumb):
     info = {"_type": "playlist", "entries": [{"id": video_id, "url": "u", "title": "t"}]}
-    assert playlist_summary(info)["entries"][0]["thumb"] == thumb
+    entry = playlist_summary(info)["entries"][0]
+    assert entry["thumb"] == thumb
+    assert entry["id"] == (video_id if thumb else None)

@@ -1,6 +1,7 @@
 """Strona, API zadań i strumień postępu (SSE). Poza tym komputerem tylko z hasłem."""
 import asyncio
 import os
+import re
 import secrets
 import time
 from contextlib import asynccontextmanager
@@ -17,6 +18,7 @@ from pydantic import BaseModel
 import downloader
 from jobs import DB, JobQueue, check as check_url
 from library import Library
+from stream import Streamer
 
 STATIC = Path(__file__).resolve().parent / "static"
 PAGE = STATIC / "index.html"
@@ -51,9 +53,11 @@ def create_app(download=downloader.download, db: Path = DB, stream_seconds: floa
                password_file: Path = PASSWORD_FILE,
                list_playlist=downloader.list_playlist,
                list_mine=downloader.list_my_playlists,
-               library_root: Path = downloader.LIBRARY) -> FastAPI:
+               library_root: Path = downloader.LIBRARY,
+               streamer: Streamer | None = None) -> FastAPI:
     queue = JobQueue(download, db)
     library = Library(library_root)
+    streamer = streamer or Streamer()
 
     @asynccontextmanager
     async def lifespan(app):
@@ -107,6 +111,20 @@ def create_app(download=downloader.download, db: Path = DB, stream_seconds: floa
         if found is None:
             raise HTTPException(404, "nie ma takiego utworu")
         return FileResponse(found[0], media_type=found[1])  # obsługuje Range, czyli przewijanie
+
+    @app.get("/stream/{video_id}")
+    def stream(video_id: str, request: Request):
+        if not re.fullmatch(r"[\w-]{11}", video_id):
+            raise HTTPException(404, "to nie jest film z YouTube")
+        try:
+            data, start, total, mime = streamer.chunk(video_id, request.headers.get("range"))
+        except Exception as exc:  # np. błąd YouTube
+            raise HTTPException(502, str(exc))
+        if not data:
+            raise HTTPException(416, "poza końcem pliku")
+        return Response(data, status_code=206, media_type=mime, headers={
+            "Content-Range": f"bytes {start}-{start + len(data) - 1}/{total}",
+            "Accept-Ranges": "bytes", "Cache-Control": "no-store"})
 
     @app.get("/playlist")
     def playlist(url: str):

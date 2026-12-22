@@ -46,3 +46,10 @@ Najpierw Linux; po akceptacji port na Windows jako wersja 1.1.0 (2026-12-22).
 - A Płytoteka (wybrany): pokazuje kolekcję; wymaga nowej funkcji czytającej bibliotekę.
 - B Sprzęt hi-fi: charakterystyczny, sam wygląd.
 - C Jasne studio: najczytelniejszy, najmniej wyróżniający się.
+
+## Odsłuch z playlisty (1.2.0)
+Podejścia: (A) przekazywanie dźwięku z YouTube przez serwer, bez zapisu; (B) tylko utwory już
+pobrane. Wybrane przez użytkownika: A, bo pozwala posłuchać przed pobraniem.
+- GET /stream/{id filmu}: adres z yt-dlp (pamiętany godzinę), zakresy po 2 MB.
+- Utwór już pobrany (tag purl) gra z dysku.
+- Przycisk ▶ przy utworze; po nim następne z playlisty. Zaznaczanie bez zmian.
