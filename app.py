@@ -1,0 +1,78 @@
+"""Strona, API zadań i strumień postępu (SSE). Uruchamiać tylko na 127.0.0.1."""
+import asyncio
+import time
+from contextlib import asynccontextmanager
+from dataclasses import asdict
+from pathlib import Path
+
+from fastapi import FastAPI, HTTPException
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
+from fastapi.responses import FileResponse
+from fastapi.sse import EventSourceResponse, ServerSentEvent
+from pydantic import BaseModel
+
+import downloader
+from jobs import DB, JobQueue
+
+PAGE = Path(__file__).resolve().parent / "static" / "index.html"
+
+
+class NewJob(BaseModel):
+    url: str | None = None
+    urls: list[str] = []
+
+
+def create_app(download=downloader.download, db: Path = DB, stream_seconds: float = 10) -> FastAPI:
+    queue = JobQueue(download, db)
+
+    @asynccontextmanager
+    async def lifespan(app):
+        queue.start()
+        yield
+        queue.close()
+
+    app = FastAPI(title="yt-audio", lifespan=lifespan)
+    # chroni przed DNS rebinding: obca strona nie dostanie się do API przez swoją domenę
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
+
+    @app.post("/jobs", status_code=202)
+    def add_job(new: NewJob):
+        urls = ([new.url] if new.url else []) + new.urls
+        if not urls:
+            raise HTTPException(422, "podaj url albo urls")
+        try:
+            jobs = queue.submit_many(urls)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc))
+        ids = [job.id for job in jobs]
+        return {"job_id": ids[0], "job_ids": ids}
+
+    @app.get("/")
+    def index():
+        return FileResponse(PAGE)
+
+    @app.get("/events", response_class=EventSourceResponse)
+    async def events():
+        # strumień sam się kończy, żeby otwarta karta nie blokowała Ctrl+C;
+        # przeglądarka (EventSource) łączy się ponownie
+        deadline, last = time.monotonic() + stream_seconds, None
+        while True:
+            jobs = [asdict(job) for job in queue.recent()]
+            if jobs != last:
+                last = jobs
+                yield ServerSentEvent(data=jobs, retry=1000)
+            if time.monotonic() >= deadline:
+                return
+            await asyncio.sleep(0.5)
+
+    @app.get("/jobs/{job_id}")
+    def get_job(job_id: str):
+        job = queue.get(job_id)
+        if job is None:
+            raise HTTPException(404, "nie ma takiego zadania")
+        return asdict(job)
+
+    return app
+
+
+app = create_app()

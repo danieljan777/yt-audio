@@ -1,0 +1,17 @@
+[Unit]
+Description=yt-audio (YouTube -> audio, tylko 127.0.0.1)
+# po zalogowaniu do pulpitu: pęk kluczy potrzebny do odszyfrowania cookies Chrome
+After=graphical-session.target
+PartOf=graphical-session.target
+
+[Service]
+WorkingDirectory=%h/Projekty/yt-audio
+Environment=YT_AUDIO_BROWSER=chrome
+# node z nvm nie jest w PATH systemd, a yt-dlp go potrzebuje
+Environment=PATH=%h/.nvm/versions/node/v24.22.3/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=%h/Projekty/yt-audio/.venv/bin/uvicorn app:app --host 127.0.0.1 --port 8765
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=graphical-session.target

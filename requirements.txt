@@ -1,0 +1,7 @@
+yt-dlp[default]
+secretstorage  # cookies z Chrome/Brave/Chromium
+fastapi
+uvicorn
+# testy
+pytest
+httpx2

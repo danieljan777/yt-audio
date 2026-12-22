@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>yt-audio</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { font: 16px/1.5 system-ui, sans-serif; max-width: 44rem; margin: 2rem auto; padding: 0 1rem; }
+  textarea { width: 100%; box-sizing: border-box; font: inherit; padding: .5rem; }
+  button { font: inherit; padding: .4rem 1.2rem; }
+  ul { list-style: none; padding: 0; }
+  li { border-top: 1px solid #8884; padding: .6rem 0; overflow-wrap: anywhere; }
+  progress { width: 100%; }
+  .error, #message { color: #d33; }
+  small { opacity: .7; }
+</style>
+</head>
+<body>
+<h1>yt-audio</h1>
+<form id="form">
+  <textarea id="urls" rows="4" placeholder="Linki do YouTube, po jednym w linii" required></textarea>
+  <button>Pobierz</button> <span id="message" role="alert"></span>
+</form>
+<ul id="jobs"></ul>
+<script>
+const LABELS = {queued: "w kolejce", running: "pobieranie", done: "gotowe", error: "błąd"};
+const $ = id => document.getElementById(id);
+
+function element(tag, text, className) {
+  const el = document.createElement(tag);
+  el.textContent = text;  // tytuły z YouTube nigdy jako HTML
+  if (className) el.className = className;
+  return el;
+}
+
+function render(jobs) {
+  $("jobs").replaceChildren(...jobs.map(job => {
+    const li = document.createElement("li");
+    let status = LABELS[job.status];
+    if (job.status === "running" && job.progress === 100) status = "przetwarzanie";
+    else if (job.status === "running" && job.progress !== null) status += " " + Math.round(job.progress) + "%";
+    li.append(element("div", job.title || job.url), element("small", status));
+    if (job.status === "running") {
+      const bar = document.createElement("progress");
+      bar.max = 100;
+      if (job.progress !== null) bar.value = job.progress;
+      li.append(bar);
+    }
+    if (job.error) li.append(element("div", job.error, "error"));
+    return li;
+  }));
+}
+
+$("form").addEventListener("submit", async event => {
+  event.preventDefault();
+  $("message").textContent = "";
+  const urls = $("urls").value.split("\n").map(line => line.trim()).filter(Boolean);
+  try {
+    const res = await fetch("/jobs", {method: "POST",
+      headers: {"Content-Type": "application/json"}, body: JSON.stringify({urls})});
+    if (res.ok) $("urls").value = "";
+    else $("message").textContent = (await res.json()).detail;
+  } catch {
+    $("message").textContent = "brak połączenia z serwerem";
+  }
+});
+
+new EventSource("/events").onmessage = event => render(JSON.parse(event.data));
+</script>
+</body>
+</html>
