@@ -21,11 +21,6 @@ def pick(formats):
         return [f["format_id"] for f in selector(ctx)]
 
 
-def path_for(**info):
-    with YoutubeDL(build_options(Path("/m"), Path("/d/a.txt"))) as ydl:
-        return ydl.prepare_filename({"id": "i", "ext": "opus", **info})
-
-
 def test_prefers_opus_and_skips_drc():
     formats = [fmt("140", "m4a", "mp4a.40.2", 130), fmt("251", "webm", "opus", 106),
                fmt("251-drc", "webm", "opus", 200)]
@@ -39,14 +34,6 @@ def test_falls_back_to_m4a_without_opus():
 
 def test_uses_drc_only_when_nothing_else():
     assert pick([fmt("251-drc", "webm", "opus", 100)]) == ["251-drc"]
-
-
-def test_path_uses_artist_and_album():
-    assert path_for(artist="A", uploader="U", album="Al", title="T") == "/m/A/Al/T.opus"
-
-
-def test_path_falls_back_to_uploader_and_singles():
-    assert path_for(uploader="U", title="T") == "/m/U/Singles/T.opus"
 
 
 def test_no_transcoding():
@@ -86,15 +73,33 @@ def processed(**info):
     ("A - B - Live", "A", "B - Live"),
 ])
 def test_artist_and_title_from_video_name(title, artist, track):
-    assert processed(title=title) == (artist, track, f"/m/{artist}/Singles/{track}.opus")
+    assert processed(title=title) == (artist, track, f"/m/{artist} - {track}.opus")
 
 
 def test_title_without_dash_is_untouched():
-    assert processed(title="Jay-Z mix") == (None, "Jay-Z mix", "/m/Kanał/Singles/Jay-Z mix.opus")
+    assert processed(title="Jay-Z mix") == (None, "Jay-Z mix", "/m/Kanał - Jay-Z mix.opus")
 
 
 def test_artist_from_youtube_wins():
     assert processed(title="X - Y", artist="Prawdziwy")[:2] == ("Prawdziwy", "X - Y")
+
+
+@pytest.mark.parametrize("info, name", [
+    # wykonawca znany z YouTube, tytuł filmu już go zawiera: bez powtórzenia
+    ({"artist": "Haddaway", "title": "Haddaway - What Is Love (Remix) [Official Video]"},
+     "Haddaway - What Is Love (Remix)"),
+    ({"artist": "Daft Punk", "title": "One More Time (Official Audio)"}, "Daft Punk - One More Time"),
+    ({"artist": "Fragma", "title": "Toca's Miracle - Inpetto Remix"}, "Fragma - Toca's Miracle - Inpetto Remix"),
+    ({"artists": ["A", "B"], "title": "C (Club Remix)"}, "A, B - C (Club Remix)"),
+    ({"uploader": "Zespół - Topic", "title": "Utwór"}, "Zespół - Utwór"),
+    ({"title": "A - AC/DC"}, "A - AC⧸DC"),
+])
+def test_file_name_is_artist_title_remix(info, name):
+    assert processed(**info)[2] == f"/m/{name}.opus"
+
+
+def test_very_long_name_is_cut():
+    assert len(Path(processed(title="A - " + "ż" * 300)[2]).name.encode()) <= 255
 
 
 @pytest.mark.parametrize("info, album", [
@@ -102,11 +107,11 @@ def test_artist_from_youtube_wins():
     ({"playlist_title": "Lato"}, "Lato"),
     ({"album": "Discovery", "playlist_title": "Lato"}, "Discovery"),
 ])
-def test_album_tag_matches_folder(info, album):
+def test_album_tag(info, album):
     with make_ydl(Path("/m"), Path("/d/a.txt")) as ydl:
         result, _ = ydl.pre_process({"id": "i", "ext": "opus", "uploader": "U", "title": "T", **info})
         assert result["album"] == album
-        assert ydl.prepare_filename(result) == f"/m/U/{album}/T.opus"
+        assert ydl.prepare_filename(result) == "/m/U - T.opus"  # jeden wspólny folder
 
 
 def test_description_is_not_written_to_tags(tmp_path):
@@ -145,7 +150,7 @@ def test_cover_is_cropped_to_square(tmp_path):
 def test_playlist_name_becomes_album():
     with make_ydl(Path("/m"), Path("/d/a.txt"), album="Lato") as ydl:
         result, _ = ydl.pre_process({"id": "i", "ext": "opus", "uploader": "U", "title": "T"})
-        assert ydl.prepare_filename(result) == "/m/U/Lato/T.opus"
+        assert ydl.prepare_filename(result) == "/m/U - T.opus"
         assert ydl.params["sleep_interval"] > 0  # przerwy, żeby uniknąć błędu 429
 
 
