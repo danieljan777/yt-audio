@@ -14,8 +14,15 @@ Najpierw Linux; po akceptacji port na Windows jako wersja 1.1.0 (2026-12-22).
 - Telefon: panel boczny zmienia się w pasek na dole.
 
 ## Poza zakresem
-- Odtwarzanie muzyki, edycja tagów, usuwanie plików.
+- Edycja tagów, usuwanie plików, własne listy odtwarzania, korektor, pamiętanie pozycji.
 - Widok „Ustawienia” na Linuksie (dojdzie przy porcie na Windows, gdzie już istnieje).
+
+## Odtwarzacz (dodany po obejrzeniu podglądu)
+- Pasek na dole: okładka, tytuł, losowa kolejność, poprzedni/odtwórz/następny, pozycja, głośność.
+- Kliknięcie płyty gra jej utwory, potem kolejne płyty z kolekcji; albumy z wieloma utworami
+  mają przycisk z listą.
+- GET /track/{id} (Range), identyfikator nadaje serwer. Sterowanie z ekranu blokady (Media Session).
+- Płyta grającego albumu wysuwa się i kręci.
 
 ## Wygląd
 - Tło bakłażanowe #22172f, panele #2d1f3e i #382849, tekst #f3edf8, drugorzędny #b6a6c8,

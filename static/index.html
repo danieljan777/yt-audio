@@ -65,6 +65,24 @@
   <progress id="dock-bar" max="100" aria-label="Postęp pobierania"></progress>
 </a>
 
+<div id="player" class="player" hidden>
+  <div id="now-art" class="now-art"></div>
+  <div class="now-text"><span id="now-title"></span><span id="now-artist" class="muted"></span></div>
+  <div class="controls">
+    <button id="shuffle" type="button" aria-label="Losowa kolejność" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M3 7h3l12 10h3M3 17h3l3-2.5M14.5 9.5 18 7h3M18 4l3 3-3 3M18 14l3 3-3 3" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
+    <button id="prev" type="button" aria-label="Poprzedni"><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM19 5v14L9 12z"/></svg></button>
+    <button id="play" type="button" class="primary" aria-label="Odtwórz"><svg viewBox="0 0 24 24"><path class="i-play" d="M8 5l11 7-11 7z"/><path class="i-pause" d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg></button>
+    <button id="next" type="button" aria-label="Następny"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM5 5l10 7-10 7z"/></svg></button>
+  </div>
+  <div class="timeline">
+    <span id="elapsed">0:00</span>
+    <input type="range" id="seek" min="0" max="1000" value="0" aria-label="Pozycja w utworze">
+    <span id="length">0:00</span>
+  </div>
+  <input type="range" id="volume" min="0" max="1" step="0.05" value="1" aria-label="Głośność">
+  <audio id="audio" preload="metadata"></audio>
+</div>
+
 <dialog id="album" aria-labelledby="album-title">
   <div id="album-art" class="art-box"></div>
   <div class="album-info">
@@ -76,5 +94,6 @@
 </dialog>
 
 <script src="/app.js"></script>
+<script src="/player.js"></script>
 </body>
 </html>

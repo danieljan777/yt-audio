@@ -21,7 +21,7 @@ from library import Library
 STATIC = Path(__file__).resolve().parent / "static"
 PAGE = STATIC / "index.html"
 # jawne trasy zamiast StaticFiles, żeby pliki strony też wymagały logowania
-ASSETS = {"app.css": "app.css", "app.js": "app.js", "font.ttf": "fonts/BricolageGrotesque.ttf"}
+ASSETS = {"app.css": "app.css", "app.js": "app.js", "player.js": "player.js", "font.ttf": "fonts/BricolageGrotesque.ttf"}
 PASSWORD_FILE = DB.parent / "password"  # poza gitem; brak pliku = bez logowania
 
 
@@ -100,6 +100,13 @@ def create_app(download=downloader.download, db: Path = DB, stream_seconds: floa
             raise HTTPException(404, "brak okładki")
         return Response(picture[0], media_type=picture[1],
                         headers={"X-Content-Type-Options": "nosniff", "Cache-Control": "private, max-age=3600"})
+
+    @app.get("/track/{track_id}")
+    def track(track_id: str):
+        found = library.track(track_id)
+        if found is None:
+            raise HTTPException(404, "nie ma takiego utworu")
+        return FileResponse(found[0], media_type=found[1])  # obsługuje Range, czyli przewijanie
 
     @app.get("/playlist")
     def playlist(url: str):

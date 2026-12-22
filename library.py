@@ -7,7 +7,7 @@ import mutagen
 from mutagen.flac import Picture
 from mutagen.mp4 import MP4Cover
 
-SUFFIXES = {".opus", ".m4a", ".mp3", ".ogg"}
+TYPES = {".opus": "audio/ogg", ".ogg": "audio/ogg", ".m4a": "audio/mp4", ".mp3": "audio/mpeg"}
 IMAGES = {"image/png", "image/jpeg", "image/webp"}  # nic, co przeglądarka mogłaby wykonać
 
 
@@ -16,6 +16,10 @@ def _get(tags, name):
         return tags.get(name)
     except ValueError:  # klucz niedozwolony w tym formacie tagów
         return None
+
+
+def _id(text: str) -> str:
+    return hashlib.sha1(text.encode()).hexdigest()[:16]
 
 
 def _tag(tags, *names) -> str | None:
@@ -60,14 +64,15 @@ class Library:
         self.root = Path(root)
         self._read_files = {}  # ścieżka -> (czas zmiany, rozmiar, tagi)
         self._covers = {}      # id albumu -> plik z okładką
+        self._tracks = {}      # id utworu -> plik
 
     def _files(self):
         for path in self.root.rglob("*"):
-            if path.suffix.lower() in SUFFIXES and ".temp." not in path.name and path.is_file():
+            if path.suffix.lower() in TYPES and ".temp." not in path.name and path.is_file():
                 yield path
 
     def albums(self) -> list[dict]:
-        found, seen, covers = {}, {}, {}
+        found, seen, covers, tracks = {}, {}, {}, {}
         for path in sorted(self._files()):
             try:
                 stat = path.stat()
@@ -79,17 +84,28 @@ class Library:
             seen[path], info = cached, cached[2]
             folder = path.parent.relative_to(self.root)
             title = info["album"] or (folder.name or "Singles")
-            album_id = hashlib.sha1(f"{folder.as_posix()}\0{title}".encode()).hexdigest()[:16]
+            album_id = _id(f"{folder.as_posix()}\0{title}")
             album = found.setdefault(album_id, {
                 "id": album_id, "title": title, "cover": False, "tracks": [],
                 "artist": info["artist"] or folder.parent.name or folder.name or "Nieznany wykonawca"})
-            album["tracks"].append(info["title"])
+            track_id = _id(path.relative_to(self.root).as_posix())
+            tracks[track_id] = path
+            album["tracks"].append({"id": track_id, "title": info["title"]})
             if info["cover"] and album_id not in covers:
                 covers[album_id], album["cover"] = path, True
-        self._read_files, self._covers = seen, covers
+        self._read_files, self._covers, self._tracks = seen, covers, tracks
         for album in found.values():
-            album["tracks"].sort(key=str.casefold)
+            album["tracks"].sort(key=lambda t: t["title"].casefold())
         return sorted(found.values(), key=lambda a: (a["artist"].casefold(), a["title"].casefold()))
+
+    def track(self, track_id: str) -> tuple[Path, str] | None:
+        """Plik utworu i jego typ; klient zna tylko identyfikator, nigdy ścieżkę."""
+        if track_id not in self._tracks:
+            self.albums()
+        path = self._tracks.get(track_id)
+        if path is None or not path.is_file():
+            return None
+        return path, TYPES[path.suffix.lower()]
 
     def cover(self, album_id: str) -> tuple[bytes, str] | None:
         if album_id not in self._covers:

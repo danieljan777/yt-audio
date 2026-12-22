@@ -52,7 +52,7 @@ function hue(text) {
 }
 
 // "Singles" nic nie mówi, więc przy jednym utworze płytę nazywa jego tytuł
-const nameOf = album => album.title === "Singles" && album.tracks.length === 1 ? album.tracks[0] : album.title;
+const nameOf = album => album.title === "Singles" && album.tracks.length === 1 ? album.tracks[0].title : album.title;
 
 function sleeve(album) {
   const box = element("span", "", "sleeve");
@@ -74,23 +74,38 @@ function openAlbum(album) {
   $("album-art").replaceChildren(sleeve(album));
   $("album-title").textContent = nameOf(album);
   $("album-artist").textContent = album.artist;
-  $("album-tracks").replaceChildren(...album.tracks.map(title => element("li", title)));
+  $("album-tracks").replaceChildren(...album.tracks.map(track => {
+    const button = element("button", track.title, "track");
+    button.type = "button";
+    button.addEventListener("click", () => { $("album").close(); play(track.id); });
+    const li = element("li");
+    li.append(button);
+    return li;
+  }));
   $("album").showModal();
 }
 
 function renderAlbums() {
   const query = $("search").value.trim().toLocaleLowerCase("pl");
-  const found = albums.filter(a => [a.title, a.artist, ...a.tracks]
+  const found = albums.filter(a => [a.title, a.artist, ...a.tracks.map(t => t.title)]
     .some(text => text.toLocaleLowerCase("pl").includes(query)));
   $("albums").replaceChildren(...found.map(album => {
     const card = element("button", "", "card");
     card.type = "button";
     card.append(sleeve(album), element("strong", nameOf(album)), element("span", album.artist, "muted"));
-    card.addEventListener("click", () => openAlbum(album));
+    card.dataset.album = album.id;
+    card.addEventListener("click", () => play(album.tracks[0].id));
     const li = element("li");
     li.append(card);
+    if (album.tracks.length > 1) {
+      const list = element("button", count(album.tracks.length, "utwór", "utwory", "utworów"), "tracklist");
+      list.type = "button";
+      list.addEventListener("click", () => openAlbum(album));
+      li.append(list);
+    }
     return li;
   }));
+  markPlaying();
   $("empty").hidden = found.length > 0;
   $("empty").textContent = albums.length
     ? "Nic nie pasuje do „" + $("search").value.trim() + "”."
@@ -244,5 +259,6 @@ $("download-selected").addEventListener("click", async () => {
 });
 
 show();
-loadLibrary();
+// po wczytaniu wszystkich skryptów, bo lista korzysta z odtwarzacza
+addEventListener("DOMContentLoaded", loadLibrary);
 new EventSource("/events").onmessage = event => renderJobs(JSON.parse(event.data));

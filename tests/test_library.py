@@ -40,18 +40,22 @@ def add(tmp_path, silence):
     return _add
 
 
+def titles(album):
+    return [track["title"] for track in album["tracks"]]
+
+
 def test_albums_come_from_tags(tmp_path, add):
     add("Kanal/Folder/01.opus", artist="Modrzew", album="Nocny kurs", title="Świt")
     add("Kanal/Folder/02.opus", artist="Modrzew", album="Nocny kurs", title="Bruk")
     [album] = Library(tmp_path / "music").albums()
     assert (album["artist"], album["title"], album["cover"]) == ("Modrzew", "Nocny kurs", False)
-    assert album["tracks"] == ["Bruk", "Świt"]
+    assert titles(album) == ["Bruk", "Świt"]
 
 
 def test_without_tags_folder_and_file_names_are_used(tmp_path, add):
     add("Lena Far/Przypływ/Fala.opus")
     [album] = Library(tmp_path / "music").albums()
-    assert (album["artist"], album["title"], album["tracks"]) == ("Lena Far", "Przypływ", ["Fala"])
+    assert (album["artist"], album["title"], titles(album)) == ("Lena Far", "Przypływ", ["Fala"])
 
 
 def test_damaged_and_unfinished_files(tmp_path, add):
@@ -60,7 +64,7 @@ def test_damaged_and_unfinished_files(tmp_path, add):
     (folder / "w trakcie.temp.opus").write_bytes(b"")
     (folder / "okladka.png").write_bytes(PNG)
     [album] = Library(tmp_path / "music").albums()
-    assert album["tracks"] == ["Dobry", "zepsuty"]
+    assert titles(album) == ["Dobry", "zepsuty"]
 
 
 def test_missing_folder_is_empty_collection(tmp_path):
@@ -108,13 +112,33 @@ def test_library_and_cover_api(client, add):
         assert c.get("/cover/..%2F..%2Fetc%2Fpasswd").status_code == 404
 
 
-@pytest.mark.parametrize("path", ["/", "/app.css", "/app.js", "/font.ttf", "/library", "/cover/x"])
+@pytest.mark.parametrize("path", ["/", "/app.css", "/app.js", "/player.js", "/font.ttf", "/library", "/cover/x", "/track/x"])
 def test_new_routes_need_login_from_network(client, path):
     with client(source="192.168.20.50") as c:
         assert c.get(path).status_code == 403
 
 
-@pytest.mark.parametrize("path", ["/", "/app.css", "/app.js", "/font.ttf"])
+@pytest.mark.parametrize("path", ["/", "/app.css", "/app.js", "/player.js", "/font.ttf"])
 def test_page_files_are_served(client, path):
     with client() as c:
         assert c.get(path).status_code == 200
+
+
+def test_track_is_served_with_seeking(client, add):
+    data = add("A/B/x.opus").read_bytes()
+    with client() as c:
+        [album] = c.get("/library").json()
+        url = f"/track/{album['tracks'][0]['id']}"
+        whole = c.get(url)
+        assert whole.content == data and whole.headers["content-type"] == "audio/ogg"
+        part = c.get(url, headers={"Range": "bytes=4-11"})
+        assert part.status_code == 206 and part.content == data[4:12]
+
+
+def test_unknown_or_removed_track_is_not_served(client, add):
+    path = add("A/B/x.opus")
+    with client() as c:
+        [album] = c.get("/library").json()
+        assert c.get("/track/..%2F..%2Fetc%2Fpasswd").status_code == 404
+        path.unlink()
+        assert c.get(f"/track/{album['tracks'][0]['id']}").status_code == 404
