@@ -114,3 +114,24 @@ def test_recent_lists_newest_first(db):
     queue.submit_many(["https://youtu.be/a", "https://youtu.be/b"])
     queue.close(drain=True)
     assert [j.url[-1] for j in queue.recent()] == ["b", "a"]
+
+
+def test_album_reaches_downloader(db):
+    seen = []
+    queue = JobQueue(lambda urls, progress, album=None: seen.append(album) or 0, db)
+    queue.start()
+    queue.submit_many([URL], album="Lato")
+    queue.submit_many([URL])
+    queue.close(drain=True)
+    assert seen == ["Lato", None]
+
+
+def test_old_database_gets_album_column(db):
+    with sqlite3.connect(db) as con:
+        con.execute("CREATE TABLE jobs (id TEXT PRIMARY KEY, url TEXT NOT NULL,"
+                    " status TEXT NOT NULL, error TEXT)")
+        con.execute("INSERT INTO jobs VALUES ('x', ?, 'done', NULL)", (URL,))
+    queue = JobQueue(lambda urls, progress: 0, db)
+    queue.start()
+    assert queue.get("x").album is None
+    queue.close()

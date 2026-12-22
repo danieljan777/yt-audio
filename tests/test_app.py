@@ -31,7 +31,7 @@ def test_post_job_then_get_done(client):
                 break
             time.sleep(0.01)
         assert job == {"id": job_id, "url": URL, "status": "done", "error": None,
-                       "progress": None, "title": None}
+                       "progress": None, "title": None, "album": None}
 
 
 def test_rejects_non_youtube_url(client):
@@ -121,3 +121,36 @@ def test_lan_address_with_password(client, monkeypatch):
     with client(base=LAN, password="tajne", source="192.168.20.50") as c:
         assert c.get("/").status_code == 401
         assert c.get("/", auth=("dj", "tajne")).status_code == 200
+
+
+def playlist_app(tmp_path, fetch):
+    app = create_app(lambda urls, progress, album=None: 0, tmp_path / "jobs.db", stream_seconds=0,
+                     password_file=tmp_path / "none", list_playlist=fetch)
+    return TestClient(app, base_url="http://127.0.0.1", client=("127.0.0.1", 50000))
+
+
+def test_playlist_is_listed(tmp_path):
+    data = {"title": "Lato", "entries": [{"url": URL, "title": "A"}]}
+    with playlist_app(tmp_path, lambda url: data) as c:
+        res = c.get("/playlist", params={"url": "https://www.youtube.com/playlist?list=PL1"})
+        assert res.json() == data
+
+
+def test_playlist_rejects_other_sites(tmp_path):
+    with playlist_app(tmp_path, lambda url: pytest.fail("nie powinno pobierać")) as c:
+        assert c.get("/playlist", params={"url": "http://192.168.20.1/"}).status_code == 422
+
+
+def test_playlist_error_is_reported(tmp_path):
+    def boom(url):
+        raise RuntimeError("brak sieci")
+
+    with playlist_app(tmp_path, boom) as c:
+        res = c.get("/playlist", params={"url": URL})
+        assert (res.status_code, res.json()["detail"]) == (502, "brak sieci")
+
+
+def test_job_keeps_album(client):
+    with client() as c:
+        job_id = c.post("/jobs", json={"urls": [URL], "album": "Lato"}).json()["job_id"]
+        assert c.get(f"/jobs/{job_id}").json()["album"] == "Lato"

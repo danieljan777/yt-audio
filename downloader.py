@@ -26,13 +26,17 @@ NOISE = re.compile(r"\s*[(\[][^()\[\]]*\b(official|video|audio|lyrics?|visuali[s
 class FillTags(PostProcessor):
     """Uzupełnia artist i title z nazwy filmu "Artysta - Utwór" oraz brakujący album."""
 
+    def __init__(self, album=None):
+        super().__init__()
+        self._album = album  # nazwa playlisty wybranej na stronie
+
     def run(self, info):
         if not info.get("artist") and not info.get("artists"):
             parts = re.split(r"\s+[-–—]\s+", NOISE.sub("", info.get("title") or "").strip(), maxsplit=1)
             if len(parts) == 2 and all(parts):
                 info["artist"], info["title"] = parts
         # bez tagu album odtwarzacze pokazują "Unknown Album"
-        info["album"] = info.get("album") or info.get("playlist_title") or "Singles"
+        info["album"] = info.get("album") or self._album or info.get("playlist_title") or "Singles"
         info.pop("description", None)  # inaczej cały opis z YouTube ląduje w tagach
         return [], info
 
@@ -69,17 +73,38 @@ def build_options(library: Path, archive: Path, progress=None) -> dict:
     }
 
 
-def make_ydl(library: Path, archive: Path, progress=None) -> YoutubeDL:
-    ydl = YoutubeDL(build_options(library, archive, progress))
-    ydl.add_post_processor(FillTags(), when="pre_process")  # przed nazwą pliku i tagami
+def make_ydl(library: Path, archive: Path, progress=None, album=None) -> YoutubeDL:
+    options = build_options(library, archive, progress)
+    if album:  # utwór z playlisty: seria pobrań, więc z przerwami (błąd 429)
+        options |= {"sleep_interval": 5, "max_sleep_interval": 10}
+    ydl = YoutubeDL(options)
+    ydl.add_post_processor(FillTags(album), when="pre_process")  # przed nazwą pliku i tagami
     return ydl
 
 
 def download(urls: list[str], library: Path = LIBRARY, archive: Path = ARCHIVE,
-             progress=None) -> int:
+             progress=None, album=None) -> int:
     archive.parent.mkdir(parents=True, exist_ok=True)
-    with make_ydl(library, archive, progress) as ydl:
+    with make_ydl(library, archive, progress, album) as ydl:
         return ydl.download(urls)
+
+
+def playlist_summary(info: dict) -> dict:
+    if info.get("_type") != "playlist":
+        raise ValueError("to nie jest link do playlisty")
+    return {"title": info.get("title") or "Playlista",
+            "entries": [{"url": e["url"], "title": e.get("title") or e["url"]}
+                        for e in info.get("entries") or []
+                        if e.get("title") not in ("[Private video]", "[Deleted video]")]}
+
+
+def list_playlist(url: str) -> dict:
+    """Same tytuły i linki, bez pobierania."""
+    options = build_options(LIBRARY, ARCHIVE)
+    keep = ("cookiesfrombrowser", "js_runtimes", "color")
+    with YoutubeDL({k: options[k] for k in keep if k in options}
+                   | {"extract_flat": "in_playlist", "playlistend": 1000, "quiet": True}) as ydl:
+        return playlist_summary(ydl.extract_info(url, download=False))
 
 
 if __name__ == "__main__":

@@ -14,6 +14,9 @@
   progress { width: 100%; }
   .error, #message { color: #d33; }
   small { opacity: .7; }
+  input[type=url] { width: 100%; box-sizing: border-box; font: inherit; padding: .5rem; }
+  #tracks label { display: block; padding: .2rem 0; }
+  h2 { font-size: 1.1rem; margin-top: 2rem; }
 </style>
 </head>
 <body>
@@ -22,6 +25,18 @@
   <textarea id="urls" rows="4" placeholder="Linki do YouTube, po jednym w linii" required></textarea>
   <button>Pobierz</button> <span id="message" role="alert"></span>
 </form>
+<h2>Z playlisty</h2>
+<form id="playlist-form">
+  <input type="url" id="playlist-url" placeholder="Link do playlisty" required>
+  <button>Pokaż utwory</button> <span id="playlist-message" role="alert"></span>
+</form>
+<div id="playlist" hidden>
+  <h2 id="playlist-title"></h2>
+  <label><input type="checkbox" id="all"> zaznacz wszystkie</label>
+  <div id="tracks"></div>
+  <button id="download-selected" type="button">Pobierz zaznaczone</button>
+</div>
+<h2>Zadania</h2>
 <ul id="jobs"></ul>
 <script>
 const LABELS = {queued: "w kolejce", running: "pobieranie", done: "gotowe", error: "błąd"};
@@ -63,6 +78,50 @@ $("form").addEventListener("submit", async event => {
     else $("message").textContent = (await res.json()).detail;
   } catch {
     $("message").textContent = "brak połączenia z serwerem";
+  }
+});
+
+let album = null;
+const boxes = () => [...$("tracks").querySelectorAll("input")];
+
+$("playlist-form").addEventListener("submit", async event => {
+  event.preventDefault();
+  $("playlist").hidden = true;
+  $("playlist-message").textContent = "wczytuję…";
+  try {
+    const res = await fetch("/playlist?url=" + encodeURIComponent($("playlist-url").value.trim()));
+    const data = await res.json();
+    if (!res.ok) { $("playlist-message").textContent = data.detail; return; }
+    album = data.title;
+    $("playlist-title").textContent = data.title + " (" + data.entries.length + ")";
+    $("tracks").replaceChildren(...data.entries.map(entry => {
+      const label = element("label", " " + entry.title);
+      const box = document.createElement("input");
+      box.type = "checkbox";
+      box.value = entry.url;
+      label.prepend(box);
+      return label;
+    }));
+    $("all").checked = false;
+    $("playlist").hidden = false;
+    $("playlist-message").textContent = "";
+  } catch {
+    $("playlist-message").textContent = "brak połączenia z serwerem";
+  }
+});
+
+$("all").addEventListener("change", () => boxes().forEach(box => box.checked = $("all").checked));
+
+$("download-selected").addEventListener("click", async () => {
+  const urls = boxes().filter(box => box.checked).map(box => box.value);
+  if (!urls.length) { $("playlist-message").textContent = "zaznacz utwory"; return; }
+  try {
+    const res = await fetch("/jobs", {method: "POST",
+      headers: {"Content-Type": "application/json"}, body: JSON.stringify({urls, album})});
+    $("playlist-message").textContent = res.ok ? "dodano do kolejki: " + urls.length : (await res.json()).detail;
+    if (res.ok) { boxes().forEach(box => box.checked = false); $("all").checked = false; }
+  } catch {
+    $("playlist-message").textContent = "brak połączenia z serwerem";
   }
 });
 

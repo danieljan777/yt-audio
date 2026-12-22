@@ -15,7 +15,7 @@ from fastapi.sse import EventSourceResponse, ServerSentEvent
 from pydantic import BaseModel
 
 import downloader
-from jobs import DB, JobQueue
+from jobs import DB, JobQueue, check as check_url
 
 PAGE = Path(__file__).resolve().parent / "static" / "index.html"
 PASSWORD_FILE = DB.parent / "password"  # poza gitem; brak pliku = bez logowania
@@ -40,10 +40,12 @@ def password_check(password_file: Path):
 class NewJob(BaseModel):
     url: str | None = None
     urls: list[str] = []
+    album: str | None = None
 
 
 def create_app(download=downloader.download, db: Path = DB, stream_seconds: float = 10,
-               password_file: Path = PASSWORD_FILE) -> FastAPI:
+               password_file: Path = PASSWORD_FILE,
+               list_playlist=downloader.list_playlist) -> FastAPI:
     queue = JobQueue(download, db)
 
     @asynccontextmanager
@@ -67,7 +69,7 @@ def create_app(download=downloader.download, db: Path = DB, stream_seconds: floa
         if not urls:
             raise HTTPException(422, "podaj url albo urls")
         try:
-            jobs = queue.submit_many(urls)
+            jobs = queue.submit_many(urls, album=new.album)
         except ValueError as exc:
             raise HTTPException(422, str(exc))
         ids = [job.id for job in jobs]
@@ -76,6 +78,16 @@ def create_app(download=downloader.download, db: Path = DB, stream_seconds: floa
     @app.get("/")
     def index():
         return FileResponse(PAGE)
+
+    @app.get("/playlist")
+    def playlist(url: str):
+        try:
+            check_url(url)
+            return list_playlist(url)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc))
+        except Exception as exc:  # np. błąd YouTube: pokaż go na stronie
+            raise HTTPException(502, str(exc))
 
     @app.get("/events", response_class=EventSourceResponse)
     async def events():

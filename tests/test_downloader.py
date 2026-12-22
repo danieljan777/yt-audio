@@ -5,7 +5,7 @@ import pytest
 from yt_dlp import YoutubeDL
 from yt_dlp.postprocessor import FFmpegMetadataPP
 
-from downloader import build_options, make_ydl
+from downloader import build_options, make_ydl, playlist_summary
 
 
 def fmt(format_id, ext, acodec, abr):
@@ -139,3 +139,29 @@ def test_cover_is_cropped_to_square(tmp_path):
                            "stream=width,height", "-of", "csv=p=0", str(song)],
                           check=True, capture_output=True, text=True).stdout.strip()
     assert size == "180,180"
+
+
+def test_playlist_name_becomes_album():
+    with make_ydl(Path("/m"), Path("/d/a.txt"), album="Lato") as ydl:
+        result, _ = ydl.pre_process({"id": "i", "ext": "opus", "uploader": "U", "title": "T"})
+        assert ydl.prepare_filename(result) == "/m/U/Lato/T.opus"
+        assert ydl.params["sleep_interval"] > 0  # przerwy, żeby uniknąć błędu 429
+
+
+def test_single_download_has_no_delay():
+    with make_ydl(Path("/m"), Path("/d/a.txt")) as ydl:
+        assert not ydl.params.get("sleep_interval")
+
+
+def test_playlist_entries_skip_unavailable():
+    info = {"_type": "playlist", "title": "Lato", "entries": [
+        {"url": "https://www.youtube.com/watch?v=a", "title": "A"},
+        {"url": "https://www.youtube.com/watch?v=b", "title": "[Private video]"},
+        {"url": "https://www.youtube.com/watch?v=c", "title": "[Deleted video]"}]}
+    assert playlist_summary(info) == {
+        "title": "Lato", "entries": [{"url": "https://www.youtube.com/watch?v=a", "title": "A"}]}
+
+
+def test_single_video_is_not_a_playlist():
+    with pytest.raises(ValueError):
+        playlist_summary({"title": "film"})
