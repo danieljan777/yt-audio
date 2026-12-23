@@ -1,18 +1,15 @@
+# Szablon: ścieżki w znakach @ podstawia install.sh
 [Unit]
-Description=yt-audio (YouTube -> audio, sieć domowa)
-# po zalogowaniu do pulpitu: pęk kluczy potrzebny do odszyfrowania cookies Chrome
+Description=yt-audio (YouTube -> audio)
+# po zalogowaniu do pulpitu: pęk kluczy potrzebny do odszyfrowania cookies przeglądarki
 After=graphical-session.target
-PartOf=graphical-session.target
 
 [Service]
-WorkingDirectory=%h/Projekty/yt-audio
-Environment=YT_AUDIO_BROWSER=chrome
-Environment=YT_AUDIO_LAN_HOST=192.168.20.210
-# node z nvm nie jest w PATH systemd, a yt-dlp go potrzebuje
-Environment=PATH=%h/.nvm/versions/node/v24.22.3/bin:/usr/local/bin:/usr/bin:/bin
-ExecStart=%h/Projekty/yt-audio/.venv/bin/uvicorn app:app --host 0.0.0.0 --port 8765
+WorkingDirectory=@DIR@
+Environment=PATH=@NODE@:/usr/local/bin:/usr/bin:/bin
+ExecStart=@DIR@/.venv/bin/uvicorn app:app --host 127.0.0.1 --port 8765
 Restart=on-failure
 RestartSec=5
 
 [Install]
-WantedBy=graphical-session.target
+WantedBy=default.target
