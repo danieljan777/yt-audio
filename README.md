@@ -4,6 +4,8 @@
 
 *A self-hosted web app that saves audio from YouTube into a tagged music library and plays it in the browser. Polish UI.*
 
+Inne wersje: [Windows](https://github.com/danieljan777/yt-audio-windows) · [Android](https://github.com/danieljan777/yt-audio-android)
+
 ## Możliwości
 
 - **Pobieranie** najlepszej dostępnej ścieżki audio, bez ponownego kodowania
